@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { useEffect, useState } from 'react'
-import { Check, Cloud, Loader2, Plus, Search, Tag, Trash2, Zap } from 'lucide-react'
+import { Check, Cloud, Loader2, Plus, Tag, Trash2, Zap } from 'lucide-react'
 import {
   CATEGORY_OPTIONS,
   type CreationAsset,
@@ -48,7 +48,8 @@ import { CreationAssetSyncDialog } from '@/components/creation/CreationAssetSync
 import { CreationAssetBatchTagDialog } from '@/components/creation/CreationAssetBatchTagDialog'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { Input } from '@/components/ui/Input'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { toast } from '@/stores/uiStore'
 import { toApiError } from '@/api/client'
 
@@ -69,10 +70,14 @@ export function CreationAssetsPage() {
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
 
+  // 搜索防抖 250ms：逐字击键不再每次发请求；useCreationAssets 内 keepPreviousData
+  // 让旧结果留屏，列表不再因每次击键整区闪「加载中」。
+  const debouncedSearch = useDebouncedValue(search)
+
   const query = {
     category: category === 'all' ? undefined : category,
     tags: tagFilter ?? undefined,
-    search: search || undefined,
+    search: debouncedSearch || undefined,
     page_size: 200,
   }
   const { data, isLoading } = useCreationAssets(query)
@@ -104,9 +109,10 @@ export function CreationAssetsPage() {
   const selectedTags = Array.from(selectedTagSet)
 
   // 筛选条件变化时清空选择，避免选中项不在当前列表中造成困惑
+  // （搜索用防抖后的值，避免每敲一个字就清空一次选择）
   useEffect(() => {
     setSelected(new Set())
-  }, [category, tagFilter, search])
+  }, [category, tagFilter, debouncedSearch])
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -288,15 +294,13 @@ export function CreationAssetsPage() {
           ))}
         </div>
 
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-muted" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索名称/设定"
-            className="h-8 w-44 pl-8"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="搜索名称/设定"
+          className="w-44"
+          inputClassName="h-8"
+        />
 
         {assets.length > 0 && (
           <button

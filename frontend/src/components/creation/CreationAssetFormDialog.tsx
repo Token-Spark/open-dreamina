@@ -28,6 +28,7 @@ import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { toast } from '@/stores/uiStore'
 import { toApiError } from '@/api/client'
+import { isComposingKeyEvent } from '@/lib/ime'
 
 export interface CreationAssetFormValues {
   name: string
@@ -305,7 +306,9 @@ export function CreationAssetFormDialog({
                   setShowTagSuggest(true)
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ',') {
+                  // IME 组合态直接放行：Enter 是选词上屏、方向键是候选翻页，不能抢占。
+                  if (isComposingKeyEvent(e)) return
+                  if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
                     e.preventDefault()
                     if (showTagSuggest && tagSuggestIdx >= 0 && tagSuggestions[tagSuggestIdx]) {
                       addTag(tagSuggestions[tagSuggestIdx])

@@ -21,6 +21,8 @@ import { CATEGORY_OPTIONS, type CreationAsset, type CreationAssetCategory } from
 import { getSystemSettings } from '@/api/system'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { DirectorDeskDialog } from '@/components/DirectorDeskDialog'
 import { PromptFullscreenEditor } from '@/components/PromptFullscreenEditor'
 import { toast } from '@/stores/uiStore'
@@ -391,16 +393,20 @@ function AssetPickerDialog({
   const { data: rawTagList } = useAssetTags()
 
   // ---- 素材库数据 ----
+  // 搜索防抖 250ms：逐字击键不再每次发请求；useCreationAssets 内 keepPreviousData
+  // 让旧结果留屏，列表不再因每次击键整区闪「加载中」。
+  const debouncedLibSearch = useDebouncedValue(libSearch)
   const libTagsParam = libSelectedTags.size > 0 ? Array.from(libSelectedTags).join(',') : undefined
   const { data: libData, isLoading: libLoading } = useCreationAssets({
     category,
     tags: libTagsParam,
-    search: libSearch.trim() || undefined,
+    search: debouncedLibSearch.trim() || undefined,
     page_size: 200,
   })
   const libAssets = useMemo(() => libData?.items ?? [], [libData?.items])
 
   // ---- 上传文件数据 ----
+  const debouncedRawSearch = useDebouncedValue(rawSearch)
   const rawTagsParam = rawSelectedTags.size > 0 ? Array.from(rawSelectedTags).join(',') : undefined
   const { data: rawData, isLoading: rawLoading } = useAssets({
     type: typeFilter,
@@ -409,14 +415,14 @@ function AssetPickerDialog({
   })
   const rawAssets = useMemo(() => {
     const items = rawData?.items ?? []
-    if (!rawSearch.trim()) return items
-    const q = rawSearch.trim().toLowerCase()
+    if (!debouncedRawSearch.trim()) return items
+    const q = debouncedRawSearch.trim().toLowerCase()
     return items.filter(
       (a) =>
         a.tags.some((t) => t.toLowerCase().includes(q)) ||
         a.file_path.toLowerCase().includes(q),
     )
-  }, [rawData?.items, rawSearch])
+  }, [rawData?.items, debouncedRawSearch])
 
   function toggleTag(tag: string, setter: Dispatch<SetStateAction<Set<string>>>) {
     setter((prev) => {
@@ -500,12 +506,12 @@ function AssetPickerDialog({
               e.target.value = ''
             }}
           />
-          <input
-            type="text"
+          <SearchInput
             placeholder={tab === 'library' ? '搜索名称、设定或标签…' : '搜索标签或文件名…'}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-0 flex-1 rounded-btn border border-border bg-bg-tertiary px-2.5 py-1.5 text-xs text-fg-primary placeholder:text-fg-muted focus:outline-none focus:ring-1 focus:ring-accent"
+            onChange={setSearch}
+            className="min-w-0 flex-1"
+            inputClassName="h-8 text-xs"
           />
         </div>
 

@@ -14,8 +14,8 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Plus, Search, Trash2 } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Copy, Plus, Trash2 } from 'lucide-react'
 import {
   createCanvas,
   deleteCanvas,
@@ -26,8 +26,10 @@ import {
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
+import { SearchInput } from '@/components/ui/SearchInput'
 import { Dialog } from '@/components/ui/Dialog'
 import { Badge } from '@/components/ui/Badge'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { toast } from '@/stores/uiStore'
 import { toApiError } from '@/api/client'
 import { formatRelativeTime } from '@/lib/utils'
@@ -47,9 +49,13 @@ export function CanvasListPage() {
   const [newName, setNewName] = useState('')
   const [templateId, setTemplateId] = useState('blank')
 
+  // 搜索防抖 250ms：逐字击键不再每次发请求；旧结果留屏（keepPreviousData），
+  // 列表不再因每次击键整区切到「加载中」。
+  const debouncedSearch = useDebouncedValue(search)
   const { data, isLoading } = useQuery({
-    queryKey: ['canvases', search],
-    queryFn: () => listCanvases({ search: search || undefined, page_size: 100 }),
+    queryKey: ['canvases', debouncedSearch],
+    queryFn: () => listCanvases({ search: debouncedSearch || undefined, page_size: 100 }),
+    placeholderData: keepPreviousData,
   })
 
   const createMut = useMutation({
@@ -107,15 +113,12 @@ export function CanvasListPage() {
 
       {/* Search bar */}
       <div className="px-6 py-3">
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" />
-          <Input
-            placeholder="搜索画布名称..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="搜索画布名称..."
+          className="max-w-sm"
+        />
       </div>
 
       {/* Canvas grid */}

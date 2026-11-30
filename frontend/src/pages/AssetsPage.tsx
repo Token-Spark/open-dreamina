@@ -29,7 +29,8 @@ import {
 import { AssetGrid } from '@/components/AssetGrid'
 import { ImageLightbox } from '@/components/ImageLightbox'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
+import { SearchInput } from '@/components/ui/SearchInput'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { Select } from '@/components/ui/Select'
 import { Label } from '@/components/ui/Label'
 import { Switch } from '@/components/ui/Switch'
@@ -47,10 +48,14 @@ export function AssetsPage() {
   const [openAsset, setOpenAsset] = useState<Asset | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
 
+  // 标签筛选防抖 250ms：逐字击键不再每次发请求；useAssets 内 keepPreviousData
+  // 让旧结果留屏，列表不再因每次击键整区闪「加载中」。
+  const debouncedTag = useDebouncedValue(tag)
+
   const query = {
     type: type === 'all' ? undefined : type,
     is_favorite: favoritesOnly || undefined,
-    tags: tag || undefined,
+    tags: debouncedTag || undefined,
     page_size: 100,
   }
   const { data, isLoading } = useAssets(query)
@@ -120,10 +125,11 @@ export function AssetsPage() {
         </div>
         <div className="space-y-1.5">
           <Label>标签</Label>
-          <Input
+          <SearchInput
             value={tag}
-            onChange={(e) => setTag(e.target.value)}
+            onChange={setTag}
             placeholder="按标签筛选"
+            aria-label="按标签筛选"
             className="w-44"
           />
         </div>

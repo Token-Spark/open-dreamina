@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -37,6 +38,8 @@ export function useAssets(query: ListAssetsQuery) {
   return useQuery({
     queryKey: [...ASSETS_KEY, query],
     queryFn: () => listAssets(query),
+    // 筛选变化时旧结果留屏、新结果替换，避免列表整区闪「加载中」。
+    placeholderData: keepPreviousData,
   })
 }
 
