@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
 import { Label } from '@/components/ui/Label'
+import { isComposingKeyEvent } from '@/lib/ime'
 
 export interface CreationAssetBatchTagDialogProps {
   open: boolean
@@ -127,7 +128,9 @@ export function CreationAssetBatchTagDialog({
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ',') {
+                  // IME 组合态直接放行：Enter 是选词上屏，不能把拼音串当标签添加。
+                  if (isComposingKeyEvent(e)) return
+                  if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
                     e.preventDefault()
                     addTag(tagInput)
                   }

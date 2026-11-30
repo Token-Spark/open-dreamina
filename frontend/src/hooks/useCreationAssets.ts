@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createCreationAsset,
   createProject,
@@ -43,6 +43,8 @@ export function useCreationAssets(query: ListCreationAssetsQuery) {
   return useQuery({
     queryKey: [...CREATION_ASSETS_KEY, query],
     queryFn: () => listCreationAssets(query),
+    // 搜索/筛选变化时旧结果留屏、新结果替换，避免列表整区闪「加载中」。
+    placeholderData: keepPreviousData,
   })
 }
 

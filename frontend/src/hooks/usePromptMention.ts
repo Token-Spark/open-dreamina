@@ -39,6 +39,7 @@ import {
   type ReferenceAsset,
 } from '@/lib/promptMention'
 import { AUDIO_LOGO_URL, isAudioKind, refAssetThumbUrl } from '@/lib/assetPreview'
+import { isComposingKeyEvent } from '@/lib/ime'
 import type { ReferenceKind } from '@/components/ReferenceSlot'
 
 export interface PromptMentionState {
@@ -197,6 +198,9 @@ export function usePromptMention({
     const pos = e.target.selectionStart ?? value.length
     onPromptChange(value)
     if (!enabled) return
+    // IME 组合期不扫描 @ 触发态：拼音串会把候选列表误过滤成「无匹配的素材」；
+    // 组合结束后的 onChange 带最终文本（isComposing 为 false），会重新扫描。
+    if ((e.nativeEvent as InputEvent).isComposing) return
     const detected = detectMention(value, pos)
     if (detected) {
       setMention({ open: true, start: detected.start, query: detected.query, activeIndex: 0 })
@@ -228,6 +232,10 @@ export function usePromptMention({
     submitting?: boolean,
     atConcurrencyLimit?: boolean,
   ) {
+    // IME 组合态：Enter/方向键/Esc 全部交给输入法（选词上屏、候选翻页、取消组合），
+    // 业务快捷键（Ctrl+Enter 提交、@ 选择器导航、token 跳过/删除）在组合结束后再生效。
+    if (isComposingKeyEvent(e)) return
+
     // ⌘/Ctrl + Enter：提交生成（与底部生成按钮逻辑保持一致）
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault()
