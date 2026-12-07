@@ -333,6 +333,10 @@ export function CreatePage() {
         inputAssetUrls: requestRefAssets.map((a) => a.previewUrl),
         createdAt: Date.now(),
       })
+      // T-3：提交成功后清空提示词框（2026-11-13 Louis 已拍板：清空）。
+      // prompt 经 usePersistedState 持久化，setPrompt('') 会连带清掉草稿；
+      // 失败路径不清空，以便修改重试。原文可通过生成卡「重新编辑」回填恢复。
+      setPrompt('')
     } catch (e) {
       toast(errorDetail(toApiError(e).message), 'error')
     } finally {

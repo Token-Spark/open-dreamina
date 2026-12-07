@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import {
   Wand2,
@@ -191,6 +191,20 @@ export function GenerationInputBar({
   const resolution = (params.resolution as Resolution) ?? '2K'
   const duration = (params.duration as number) ?? 5
   const count = (params.count as number) ?? 1
+
+  // T-2：textarea 自适应高度——随内容在 min-h 与 max-h（240px）之间生长，
+  // 上限与 class 的 max-h-[240px] 一致，超出后 textarea 内部滚动。
+  // 覆盖层（PromptMentionOverlay）是与 textarea 同字体度量、同 padding 的
+  // 内容驱动 div，高度随文本自然生长，无需单独同步。
+  // 高度只改 style.height，不做 height 过渡（文本编辑规范第 5 条：
+  // 动效只动 transform/opacity）；旧的 transition-[height] 是无高度
+  // 变化来源的死代码，随本次改动移除。
+  useLayoutEffect(() => {
+    const ta = textareaRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    ta.style.height = `${Math.min(ta.scrollHeight, 240)}px`
+  }, [prompt, compact, textareaRef])
 
   // 样片模式（Seedance 2.5 直连渠道）：仅 480p；draft_task_id 是"基于样片出正式片"的第二步。
   // 用 slug + modelId 双重判定，避免 Spark Hub / 即梦 CLI 的 2.5 别名误入（它们的 draft 语义不同）。
@@ -743,13 +757,20 @@ export function GenerationInputBar({
                   rows={compact ? 3 : 4}
                   className={cn(
                     'relative w-full resize-none bg-transparent p-[2px] leading-relaxed text-transparent caret-fg-primary placeholder:text-fg-muted scrollbar-thin',
-                    'transition-[height] duration-200 focus-visible:outline-none',
+                    'focus-visible:outline-none',
                     compact ? 'min-h-20 text-sm' : 'min-h-[120px] text-base',
                     'max-h-[240px]',
                   )}
                   style={{ zIndex: 10 }}
                 />
               </div>
+              {/* T-4 字数统计：与全屏编辑器同款「N 字」，位于全屏按钮左侧 */}
+              <span
+                className="pointer-events-none absolute bottom-2 right-11 z-10 flex h-7 items-center whitespace-nowrap text-xs tabular-nums text-fg-muted"
+                aria-label={`提示词 ${prompt.length} 字`}
+              >
+                {prompt.length} 字
+              </span>
               {/* 全屏沉浸式编辑入口：点击后进入全屏大字号编辑提示词 */}
               <button
                 type="button"
