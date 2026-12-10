@@ -40,13 +40,38 @@ import type { SessionListItem } from '@/components/reviewCenter/SessionListPanel
 import { SessionToolbar } from '@/components/reviewCenter/SessionToolbar'
 import { SummaryDot } from '@/components/reviewCenter/SummaryDot'
 import { reviewItemDomId, scrollToReviewItem } from '@/lib/reviewJump'
-import { ImageLightbox } from '@/components/ImageLightbox'
+import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
+import { useReviewHotkeys } from '@/hooks/useReviewHotkeys'
+import {
+  ReviewShortcutHelp,
+  ReviewShortcutHelpButton,
+} from '@/components/reviewCenter/ReviewShortcutHelp'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { toast } from '@/stores/uiStore'
 import { toApiError } from '@/api/client'
 
 type StatusFilter = ReviewStatus | 'all'
+
+/** 条目 → Lightbox 预览项：单条与画廊步进共用同一份映射。 */
+function toLightboxItem(item: ReviewItem): LightboxItem {
+  return {
+    url: reviewItemFileUrl(item.id),
+    type: item.mime_type?.startsWith('video/')
+      ? 'video'
+      : item.mime_type?.startsWith('audio/')
+        ? 'audio'
+        : 'image',
+    title: item.file_name,
+    meta: {
+      状态: STATUS_META[item.status].label,
+      大小: item.file_size ? `${(item.file_size / 1024 / 1024).toFixed(1)} MB` : undefined,
+      尺寸: item.width && item.height ? `${item.width}×${item.height}` : undefined,
+      时长: item.duration ? `${item.duration.toFixed(1)}s` : undefined,
+      修改意见: item.feedback || undefined,
+    },
+  }
+}
 
 const STATUS_FILTERS: { key: StatusFilter; label: string; icon: typeof Clock }[] = [
   { key: 'all', label: '全部', icon: ClipboardCheck },
@@ -71,6 +96,7 @@ export function MaterialReviewPanel({
   // R-5「下一条待审」跳转目标：切筛选后待条目加载完再定位
   const [jumpTargetId, setJumpTargetId] = useState<string | null>(null)
   const [awaitingJump, setAwaitingJump] = useState(false)
+  const [showShortcutHelp, setShowShortcutHelp] = useState(false)
 
   // 切换会话（含新建后自动选中）时回到全部状态
   useEffect(() => {
@@ -157,8 +183,13 @@ export function MaterialReviewPanel({
     updateItemMutation.mutate({ itemId, payload: { feedback } })
   }
 
-  function handleNextPending() {
-    const target = (items ?? []).find((i) => i.status === 'pending')
+  function handleNextPending(currentId: string | null = null) {
+    // 键盘流从当前焦点之后找下一条待审（到尾回绕）；按钮无当前条目，从头找
+    const list = items ?? []
+    const start = currentId ? list.findIndex((i) => i.id === currentId) : -1
+    const target =
+      list.slice(start + 1).find((i) => i.status === 'pending') ??
+      list.slice(0, start + 1).find((i) => i.status === 'pending')
     if (target) {
       setJumpTargetId(target.id)
       return
@@ -188,6 +219,29 @@ export function MaterialReviewPanel({
       },
     )
   }
+
+  // R-1 键盘连续审阅流：j/k 移动、n 下一条待审、Enter/o 预览、? 说明；
+  // Lightbox 打开时停用（其 ←/→ 步进接管），删除确认/说明弹窗另有 DOM 守卫
+  useReviewHotkeys({
+    enabled: currentSession != null && openItem == null && !showShortcutHelp,
+    itemIds: (items ?? []).map((i) => i.id),
+    onFocusItem: setJumpTargetId,
+    onNextPending: handleNextPending,
+    onOpenItem: (id) => {
+      const target = (items ?? []).find((i) => i.id === id)
+      if (target) setOpenItem(target)
+    },
+    onShowHelp: () => setShowShortcutHelp(true),
+  })
+
+  // R-1：把当前筛选列表作为画廊传入，启用 Lightbox 既有 ←/→ 步进
+  const lightboxGallery = useMemo(() => {
+    if (!openItem) return null
+    const list = items ?? []
+    const index = list.findIndex((i) => i.id === openItem.id)
+    if (index === -1) return null
+    return { items: list.map(toLightboxItem), index }
+  }, [items, openItem])
 
   return (
     <>
@@ -266,16 +320,18 @@ export function MaterialReviewPanel({
                     />
                   )
                 })}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="ml-auto"
-                  onClick={handleBatchApproveAll}
-                  disabled={batchUpdateMutation.isPending}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  全部通过待审
-                </Button>
+                <div className="ml-auto flex items-center gap-2">
+                  <ReviewShortcutHelpButton onClick={() => setShowShortcutHelp(true)} />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleBatchApproveAll}
+                    disabled={batchUpdateMutation.isPending}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    全部通过待审
+                  </Button>
+                </div>
               </div>
 
               {/* 条目列表 */}
@@ -310,27 +366,15 @@ export function MaterialReviewPanel({
         </div>
       </div>
 
-      {/* 预览 */}
+      {/* 预览：当前筛选列表作画廊，←/→ 在条目间步进 */}
       <ImageLightbox
         open={openItem != null}
         onClose={() => setOpenItem(null)}
-        item={
-          openItem
-            ? {
-                url: reviewItemFileUrl(openItem.id),
-                type: openItem.mime_type?.startsWith('video/') ? 'video' : 'image',
-                title: openItem.file_name,
-                meta: {
-                  状态: STATUS_META[openItem.status].label,
-                  大小: openItem.file_size ? `${(openItem.file_size / 1024 / 1024).toFixed(1)} MB` : undefined,
-                  尺寸: openItem.width && openItem.height ? `${openItem.width}×${openItem.height}` : undefined,
-                  时长: openItem.duration ? `${openItem.duration.toFixed(1)}s` : undefined,
-                  修改意见: openItem.feedback || undefined,
-                },
-              }
-            : null
-        }
+        gallery={lightboxGallery}
+        item={openItem && !lightboxGallery ? toLightboxItem(openItem) : null}
       />
+
+      <ReviewShortcutHelp open={showShortcutHelp} onOpenChange={setShowShortcutHelp} />
 
       {/* 删除确认 */}
       <Dialog

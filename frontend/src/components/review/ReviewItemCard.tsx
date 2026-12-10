@@ -92,7 +92,7 @@ export function ReviewItemCard({
       id={id}
       tabIndex={-1}
       className={cn(
-        'group flex gap-3 rounded-card border border-border bg-bg-secondary p-3 transition-all',
+        'group flex gap-3 rounded-card border border-border bg-bg-secondary p-3 transition-all focus:outline-none focus:ring-2 focus:ring-fg-primary/40',
         item.status !== 'pending' && 'ring-1',
         item.status === 'approved' && 'ring-success/20',
         item.status === 'rejected' && 'ring-error/20',

@@ -70,7 +70,12 @@ import { SessionListPanel } from '@/components/reviewCenter/SessionListPanel'
 import type { SessionListItem } from '@/components/reviewCenter/SessionListPanel'
 import { SessionToolbar } from '@/components/reviewCenter/SessionToolbar'
 import { SummaryDot } from '@/components/reviewCenter/SummaryDot'
-import { ImageLightbox } from '@/components/ImageLightbox'
+import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
+import { useReviewHotkeys } from '@/hooks/useReviewHotkeys'
+import {
+  ReviewShortcutHelp,
+  ReviewShortcutHelpButton,
+} from '@/components/reviewCenter/ReviewShortcutHelp'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Select } from '@/components/ui/Select'
@@ -104,6 +109,29 @@ const CONTENT_TYPE_FILTERS: { key: ContentTypeFilter; label: string; icon: typeo
 ]
 
 /** 从镜号中提取数字用于自然排序（如 EP05-S12 → 12），无数字的排最后。 */
+/** 条目 → Lightbox 预览项：单条与画廊步进共用同一份映射（类型按 content_type）。 */
+function toLightboxItem(item: ShotReviewItem): LightboxItem {
+  return {
+    url: shotReviewItemFileUrl(item.id),
+    type: item.content_type,
+    title: `${item.shot_id} · ${item.file_name}`,
+    meta: {
+      档位: VERDICT_META[item.verdict].label,
+      评分: item.score ?? undefined,
+      镜头功能: item.shot_function ?? undefined,
+      景别: item.shot_size ?? undefined,
+      运镜: item.movement ?? undefined,
+      台词: item.dialogue ?? undefined,
+      脚本时长: item.script_duration != null ? `${item.script_duration}s` : undefined,
+      实测时长: item.duration != null ? `${item.duration.toFixed(1)}s` : undefined,
+      生成状态: item.render_status ?? undefined,
+      模型: item.model ?? undefined,
+      修改意见: item.feedback || undefined,
+      精修提示词: item.revised_prompt ?? undefined,
+    },
+  }
+}
+
 function shotNoOf(shotId: string): number {
   const m = /S(\d+)/i.exec(shotId)
   return m ? Number.parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER
@@ -136,6 +164,7 @@ export function ShotReviewPanel({
   // R-5「下一条待审」跳转目标：切筛选后待条目重算完再定位
   const [jumpTargetId, setJumpTargetId] = useState<string | null>(null)
   const [awaitingJump, setAwaitingJump] = useState(false)
+  const [showShortcutHelp, setShowShortcutHelp] = useState(false)
 
   // 切换会话（含新建后自动选中）时重置筛选
   useEffect(() => {
@@ -421,9 +450,15 @@ export function ShotReviewPanel({
     updateItemMutation.mutate({ itemId, payload: { score } })
   }
 
-  /** R-5：跳到当前筛选下的第一条待审；档位筛选排除了待审时先切回「全部」再找。 */
-  function handleNextPending() {
-    const target = items.find((i) => i.verdict === 'pending')
+  /**
+   * R-5：跳到当前筛选下的待审条目；档位筛选排除了待审时先切回「全部」再找。
+   * 键盘流（R-1）传入当前焦点条目时从其后找、到尾回绕；按钮从头找。
+   */
+  function handleNextPending(currentId: string | null = null) {
+    const start = currentId ? items.findIndex((i) => i.id === currentId) : -1
+    const target =
+      items.slice(start + 1).find((i) => i.verdict === 'pending') ??
+      items.slice(0, start + 1).find((i) => i.verdict === 'pending')
     if (target) {
       setJumpTargetId(target.id)
       return
@@ -488,6 +523,42 @@ export function ShotReviewPanel({
       toast(toApiError(e).message, 'error')
     }
   }
+
+  // R-1 键盘连续审阅流：j/k 移动、n 下一条待审、Enter/o 预览、? 说明。
+  // 锚点按当前视图的显示顺序：栏目视图以组锚点（组内首条待审）为单位，
+  // 任务卡片/平铺以条目为单位；跳转复用 R-5 的 jumpTarget 定位（含分页展开）。
+  // Lightbox/对比弹窗打开时停用（Lightbox 的 ←/→ 步进接管），
+  // 删除确认/说明等通用 Dialog 另有 DOM 守卫。
+  const hotkeyItemIds = useMemo(
+    () =>
+      viewMode === 'grouped'
+        ? visibleGroups.map(([, arr]) => (arr.find((i) => i.verdict === 'pending') ?? arr[0]).id)
+        : items.map((i) => i.id),
+    [viewMode, visibleGroups, items],
+  )
+  useReviewHotkeys({
+    enabled:
+      currentSession != null && openItem == null && compareShot == null && !showShortcutHelp,
+    itemIds: hotkeyItemIds,
+    onFocusItem: setJumpTargetId,
+    onNextPending: handleNextPending,
+    onOpenItem: (id) => {
+      const target = items.find((i) => i.id === id)
+      if (target) setOpenItem(target)
+    },
+    onShowHelp: () => setShowShortcutHelp(true),
+  })
+
+  // R-1：把当前筛选列表（栏目视图按组显示顺序）作为画廊传入，
+  // 启用 Lightbox 既有 ←/→ 步进，不必关预览回列表找下一条
+  const lightboxGallery = useMemo(() => {
+    if (!openItem) return null
+    const list =
+      viewMode === 'grouped' ? visibleGroups.flatMap(([, arr]) => arr) : items
+    const index = list.findIndex((i) => i.id === openItem.id)
+    if (index === -1) return null
+    return { items: list.map(toLightboxItem), index }
+  }, [viewMode, visibleGroups, items, openItem])
 
   const summary = currentSession?.summary
 
@@ -642,6 +713,7 @@ export function ShotReviewPanel({
                   />
                 )}
                 <div className="ml-auto flex items-center gap-2">
+                  <ReviewShortcutHelpButton onClick={() => setShowShortcutHelp(true)} />
                   {/* 内容类型：视频成片 / 镜号命名的分镜图 */}
                   <div className="flex items-center rounded-card border border-border p-0.5">
                     {CONTENT_TYPE_FILTERS.map((f) => {
@@ -872,34 +944,15 @@ export function ShotReviewPanel({
         />
       )}
 
-      {/* 全屏预览 */}
+      {/* 全屏预览：当前筛选列表作画廊，←/→ 在条目间步进 */}
       <ImageLightbox
         open={openItem != null}
         onClose={() => setOpenItem(null)}
-        item={
-          openItem
-            ? {
-                url: shotReviewItemFileUrl(openItem.id),
-                type: 'video',
-                title: `${openItem.shot_id} · ${openItem.file_name}`,
-                meta: {
-                  档位: VERDICT_META[openItem.verdict].label,
-                  评分: openItem.score ?? undefined,
-                  镜头功能: openItem.shot_function ?? undefined,
-                  景别: openItem.shot_size ?? undefined,
-                  运镜: openItem.movement ?? undefined,
-                  台词: openItem.dialogue ?? undefined,
-                  脚本时长: openItem.script_duration != null ? `${openItem.script_duration}s` : undefined,
-                  实测时长: openItem.duration != null ? `${openItem.duration.toFixed(1)}s` : undefined,
-                  生成状态: openItem.render_status ?? undefined,
-                  模型: openItem.model ?? undefined,
-                  修改意见: openItem.feedback || undefined,
-                  精修提示词: openItem.revised_prompt ?? undefined,
-                },
-              }
-            : null
-        }
+        gallery={lightboxGallery}
+        item={openItem && !lightboxGallery ? toLightboxItem(openItem) : null}
       />
+
+      <ReviewShortcutHelp open={showShortcutHelp} onOpenChange={setShowShortcutHelp} />
 
       {/* 删除单个版本 */}
       <Dialog

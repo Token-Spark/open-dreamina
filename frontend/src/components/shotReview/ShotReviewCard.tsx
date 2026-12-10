@@ -92,7 +92,7 @@ export function ShotReviewCard({
       id={id}
       tabIndex={-1}
       className={cn(
-        'flex flex-col overflow-hidden rounded-card border border-border bg-bg-secondary transition-all',
+        'flex flex-col overflow-hidden rounded-card border border-border bg-bg-secondary transition-all focus:outline-none focus:ring-2 focus:ring-fg-primary/40',
         item.verdict === 'pass' && 'ring-1 ring-success/20',
         item.verdict === 'revise' && 'ring-1 ring-warning/20',
         item.verdict === 'redesign' && 'ring-1 ring-error/20',
