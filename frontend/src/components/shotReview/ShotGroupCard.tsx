@@ -71,7 +71,7 @@ export function ShotGroupCard({
       id={id}
       tabIndex={-1}
       className={cn(
-        'overflow-hidden rounded-card border bg-bg-primary/40',
+        'overflow-hidden rounded-card border bg-bg-primary/40 focus:outline-none focus:ring-2 focus:ring-fg-primary/40',
         multiTake ? 'border-accent/40' : 'border-border',
       )}
     >
